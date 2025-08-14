@@ -1,0 +1,15 @@
+from main import login_instagram, download_latest_post, download_stories, send_files, CHAT_ID
+import os
+
+if __name__ == "__main__":
+    login_instagram()
+
+    post_code = download_latest_post()
+    if post_code:
+        folder = f"downloads/{os.environ.get('TARGET_USERNAME')}"
+        files = [f"{folder}/{f}" for f in os.listdir(folder) if f.endswith(('.jpg', '.mp4'))]
+        send_files(CHAT_ID, files)
+
+    story_files = download_stories()
+    if story_files:
+        send_files(CHAT_ID, story_files)

@@ -1,0 +1,111 @@
+import telebot
+import instaloader
+import os
+from datetime import datetime
+
+BOT_TOKEN = os.environ.get("8483629579:AAEL-hRPRFg0RVyGC_NZcJsJfIUKg8mwCAk")
+TARGET_USERNAME = os.environ.get("asal.chalabianlo")
+INSTA_USER = os.environ.get("amiralihamrahi11")
+INSTA_PASS = os.environ.get("13870312@Sh")
+CHAT_ID = os.environ.get("7642870713")
+
+bot = telebot.TeleBot(BOT_TOKEN)
+L = instaloader.Instaloader(dirname_pattern='downloads/{target}', download_videos=True)
+
+def login_instagram():
+    try:
+        L.login(INSTA_USER, INSTA_PASS)
+        print("✔ لاگین موفق")
+    except Exception as e:
+        print("❌ خطا در لاگین:", e)
+
+def download_latest_post():
+    try:
+        profile = instaloader.Profile.from_username(L.context, TARGET_USERNAME)
+        posts = profile.get_posts()
+        latest_post = next(posts)
+        shortcode = latest_post.shortcode
+
+        last_file = "last_post.txt"
+        if os.path.exists(last_file):
+            with open(last_file, "r") as f:
+                last_code = f.read().strip()
+                if last_code == shortcode:
+                    return None
+
+        L.download_post(latest_post, TARGET_USERNAME)
+        with open(last_file, "w") as f:
+            f.write(shortcode)
+        return shortcode
+    except Exception as e:
+        print("خطا در پست:", e)
+        return None
+
+def download_stories():
+    try:
+        profile = instaloader.Profile.from_username(L.context, TARGET_USERNAME)
+        stories = L.get_stories(userids=[profile.userid])
+
+        last_story_file = "last_story.txt"
+        last_ids = set()
+        if os.path.exists(last_story_file):
+            with open(last_story_file, "r") as f:
+                last_ids = set(f.read().split())
+
+        new_ids = set()
+        story_files = []
+
+        for story in stories:
+            for item in story.get_items():
+                sid = item.mediaid
+                new_ids.add(str(sid))
+                if str(sid) not in last_ids:
+                    L.download_storyitem(item, TARGET_USERNAME)
+                    path = f"downloads/{TARGET_USERNAME}/{item.date_utc.strftime('%Y-%m-%d_%H-%M-%S')}"
+                    for ext in ['.jpg', '.mp4']:
+                        if os.path.exists(path + ext):
+                            story_files.append(path + ext)
+
+        with open(last_story_file, "w") as f:
+            f.write("\n".join(new_ids))
+
+        return story_files
+    except Exception as e:
+        print("خطا در استوری:", e)
+        return []
+
+def send_files(chat_id, files):
+    for file_path in files:
+        if file_path.endswith(".jpg"):
+            with open(file_path, 'rb') as f:
+                bot.send_photo(chat_id, f)
+        elif file_path.endswith(".mp4"):
+            with open(file_path, 'rb') as f:
+                bot.send_video(chat_id, f)
+
+@bot.message_handler(commands=['start'])
+def welcome(message):
+    bot.reply_to(message, "سلام! برای دریافت آخرین پست /getpost و برای استوری /getstory بزن.")
+
+@bot.message_handler(commands=['getpost'])
+def get_post(message):
+    login_instagram()
+    shortcode = download_latest_post()
+    if shortcode:
+        folder = f"downloads/{TARGET_USERNAME}"
+        files = [f"{folder}/{f}" for f in os.listdir(folder) if f.endswith(('.jpg', '.mp4'))]
+        send_files(message.chat.id, files)
+    else:
+        bot.send_message(message.chat.id, "پست جدیدی پیدا نشد.")
+
+@bot.message_handler(commands=['getstory'])
+def get_story(message):
+    login_instagram()
+    files = download_stories()
+    if files:
+        send_files(message.chat.id, files)
+    else:
+        bot.send_message(message.chat.id, "استوری جدیدی پیدا نشد.")
+
+if __name__ == "__main__":
+    bot.polling()
